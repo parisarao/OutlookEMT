@@ -1,0 +1,32 @@
+{
+    "mailboxName": "",
+    "maxEmails": 100,
+    "refreshInterval": 60,
+    "completedFolder": "Completed",
+    "statusList": [
+        "NEW",
+        "WIP",
+        "CLOSED",
+        "CANCELLED"
+    ],
+    "priorityList": [
+        "Low",
+        "Normal",
+        "High",
+        "Critical"
+    ],
+    "userList": [
+        "HR",
+        "PRASANNA",
+        "VINAY",
+        "CHAITHU"
+    ],
+    "categoryList": [
+        "Request",
+        "Issue",
+        "Inquiry"
+    ],
+    "logFolderPath": "C:\\OutlookDashboardLogs",
+    "theme": "light",
+    "currentUser": "CHAITHU"
+}

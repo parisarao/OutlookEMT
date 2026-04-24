@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <title>Outlook Email Management Dashboard</title>
+    <hta:application 
+        id="oApp"
+        applicationname="OutlookDashboard"
+        border="thin"
+        borderstyle="normal"
+        caption="yes"
+        icon="outlook.exe"
+        maximizebutton="yes"
+        minimizebutton="yes"
+        showintaskbar="yes"
+        singleinstance="yes"
+        sysmenu="yes"
+        version="1.0"
+        windowstate="maximize"
+        navigable="yes"
+    />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background-color: #0d0f14; color: #f3f4f6; min-height: 100vh; padding: 1.5rem; }
+        .container { width: 100%; max-width: 1600px; margin: 0 auto; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+        .title-section h1 { font-size: 1.6rem; font-weight: 700; color: #3b82f6; }
+        .status-header { display: flex; align-items: center; gap: 0.6rem; color: #9ca3af; font-size: 0.8rem; margin-top: 0.4rem; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #00ff88; box-shadow: 0 0 10px #00ff88; }
+        .stats-grid { display: flex; gap: 1rem; margin-bottom: 1rem; }
+        .stat-card { flex: 1; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); padding: 1.2rem; border-radius: 0.8rem; cursor: pointer; transition: 0.2s; }
+        .stat-card:hover { background: rgba(255, 255, 255, 0.06); transform: translateY(-3px); }
+        .stat-label { color: #9ca3af; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; margin-bottom: 0.4rem; }
+        .stat-value { font-size: 1.8rem; font-weight: 700; }
+
+        .agent-stats-grid { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1.5rem; }
+        .agent-card { background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.05); padding: 0.6rem 1rem; border-radius: 0.6rem; cursor: pointer; min-width: 120px; display: flex; flex-direction: column; align-items: center; }
+        .agent-card:hover { background: rgba(255, 255, 255, 0.05); }
+        .agent-name { font-size: 0.7rem; color: #9ca3af; font-weight: 600; text-transform: uppercase; }
+        .agent-count { font-size: 1.2rem; font-weight: 700; color: #8b5cf6; }
+        
+        .light-theme .agent-card { background: #ffffff; border-color: rgba(0,0,0,0.1); }
+        .light-theme .agent-name { color: #64748b; }
+        .light-theme .agent-count { color: #7c3aed; }
+
+        .light-theme #agentSelectBtn { background: #ffffff !important; border-color: rgba(0,0,0,0.1) !important; color: #1e293b !important; }
+        .light-theme #agentDropdown { background: #ffffff !important; border-color: rgba(0,0,0,0.2) !important; box-shadow: 0 10px 30px rgba(0,0,0,0.1) !important; }
+        .light-theme #agentDropdown label { color: #1e293b !important; }
+        .light-theme #agentDropdown label:hover { background: #f1f5f9; }
+
+        .controls { display: flex; gap: 0.8rem; margin-bottom: 1.2rem; background: rgba(255, 255, 255, 0.02); padding: 0.8rem; border-radius: 0.6rem; border: 1px solid rgba(255, 255, 255, 0.05); align-items: center; }
+        input, select, textarea { background: #1a1d24; border: 1px solid rgba(255, 255, 255, 0.1); color: white; padding: 0.5rem 0.8rem; border-radius: 0.4rem; font-size: 0.85rem; }
+        .table-container { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 0.8rem; overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th { background: rgba(255, 255, 255, 0.02); padding: 1rem; color: #9ca3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        td { padding: 0.8rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.03); font-size: 0.85rem; }
+        tr:hover td { background: rgba(255, 255, 255, 0.01); }
+        .subject-link { color: #3b82f6; text-decoration: none; font-weight: 500; }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 1rem; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; }
+        .status-pending { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
+        .status-progress { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        .status-completed { background: rgba(16, 185, 129, 0.1); color: #10b981; }
+        .status-cancelled { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .btn-primary { background: #3b82f6; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.4rem; cursor: pointer; font-weight: 600; }
+        .btn-secondary { background: transparent; border: 1px solid rgba(255, 255, 255, 0.1); color: #f3f4f6; padding: 0.5rem 1rem; border-radius: 0.4rem; cursor: pointer; }
+        
+        /* Light Theme Overrides */
+        body.light-theme { background-color: #f8fafc; color: #1e293b; background-image: none; }
+        .light-theme .stat-card { background: #ffffff; border-color: rgba(0,0,0,0.1); }
+        .light-theme .stat-card:hover { background: #f1f5f9; }
+        .light-theme .stat-label { color: #64748b; }
+        .light-theme .stat-value { color: #1e293b; }
+        .light-theme .controls { background: #ffffff; border-color: rgba(0,0,0,0.1); }
+        .light-theme input, .light-theme select, .light-theme textarea { background: #ffffff; border-color: rgba(0,0,0,0.1); color: #1e293b; }
+        .light-theme .table-container { background: #ffffff; border-color: rgba(0,0,0,0.1); }
+        .light-theme th { background: #f1f5f9; color: #64748b; }
+        .light-theme td { color: #1e293b; border-bottom-color: #f1f5f9; }
+        .light-theme .modal { background: #ffffff; border-color: rgba(0,0,0,0.1); }
+        .light-theme .modal h2 { color: #1e293b; }
+        .light-theme .modal-field label { color: #64748b; }
+        .light-theme .btn-secondary { color: #1e293b; border-color: rgba(0,0,0,0.2); }
+        .light-theme .debug-log { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+        .light-theme .debug-tag { color: #7c3aed; }
+        .light-theme .status-header { color: #64748b; }
+        .light-theme .title-section h1 { color: #2563eb; }
+        .light-theme .badge { background-opacity: 0.2; }
+        .light-theme .agent-card { background: #ffffff; border-color: rgba(0,0,0,0.1); color: #1e293b; }
+        .light-theme .agent-name { color: #64748b; }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal { background: #16191f; padding: 2rem; border-radius: 1rem; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+        .modal-field { margin-bottom: 1rem; }
+        .modal-field label { display: block; font-size: 0.75rem; color: #9ca3af; margin-bottom: 0.3rem; font-weight: 600; }
+        .debug-log { margin-top: 1.5rem; background: #000; border: 1px solid #222; border-radius: 0.5rem; padding: 0.8rem; font-family: 'Consolas', monospace; font-size: 0.7rem; color: #00ff88; max-height: 150px; overflow-y: auto; opacity: 0.8; }
+        .debug-entry { margin-bottom: 0.2rem; }
+        .debug-tag { color: #8b5cf6; }
+
+        .mu-pill { flex: 1; padding: 0.5rem; border-radius: 0.4rem; border: 1px solid rgba(255,255,255,0.1); text-align: center; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: 0.2s; background: rgba(255,255,255,0.02); }
+        .mu-pill:hover { background: rgba(59, 130, 246, 0.1); border-color: #3b82f6; }
+        .mu-pill.active { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #3b82f6; box-shadow: 0 0 10px rgba(59, 130, 246, 0.2); }
+        .mu-pill-done:hover { background: rgba(16, 185, 129, 0.1); border-color: #10b981; }
+        .mu-pill-done.active { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #10b981; box-shadow: 0 0 10px rgba(16, 185, 129, 0.2); }
+
+        .mu-status-badge { font-size: 0.6rem; color: #9ca3af; display: block; margin-top: 0.3rem; line-height: 1.2; font-weight: 500; }
+        
+        /* Light Theme Overrides for MU */
+        .light-theme .mu-pill { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+        .light-theme .mu-pill.active { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+        .light-theme .mu-pill-done.active { background: #d1fae5; border-color: #10b981; color: #047857; }
+        .light-theme .mu-status-badge { color: #64748b; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="title-section">
+                <h1>Email Management Dashboard</h1>
+                <div class="status-header">
+                    <span class="status-dot"></span>
+                    <span id="mailboxHeader" style="color: #3b82f6; font-weight: 600; margin-right: 5px;"></span>
+                    <span id="lastUpdated">Initializing...</span>
+                    <span id="countdownBox" style="margin-left: 15px; color: #9ca3af;">Refresh in: <b id="timer" style="color: #3b82f6;">--</b>s</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="btn-primary" onclick="syncEmails()">🔄 Sync Now</button>
+                <button class="btn-secondary" onclick="openSettings()">⚙️ Settings</button>
+                <button class="btn-secondary" id="themeToggle" onclick="toggleTheme()" style="margin-left: 0.5rem;">🌙 Dark</button>
+            </div>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-card" onclick="setFilter('All')"><div class="stat-label">Total</div><div id="statTotal" class="stat-value">0</div></div>
+            <div class="stat-card" onclick="setFilter('NEW')"><div class="stat-label">New</div><div id="statNew" class="stat-value">0</div></div>
+            <div class="stat-card" onclick="setFilter('WIP')"><div class="stat-label">WIP</div><div id="statWip" class="stat-value">0</div></div>
+            <div class="stat-card" onclick="setFilter('CLOSED')"><div class="stat-label">Closed</div><div id="statClosed" class="stat-value">0</div></div>
+        </div>
+
+        <div id="agentStats" class="agent-stats-grid"></div>
+
+        <div class="controls">
+            <input type="text" id="searchInput" placeholder="Search..." onkeyup="filterData()" style="flex:1">
+            <select id="statusFilter" onchange="filterData()"></select>
+            <select id="priorityFilter" onchange="filterData()"></select>
+            <input type="text" id="assigneeFilter" placeholder="Assignee..." onkeyup="filterData()" style="width: 150px;">
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 12%">Date</th>
+                        <th style="width: 25%">Subject</th>
+                        <th style="width: 12%">Sender</th>
+                        <th style="width: 10%">Status</th>
+                        <th style="width: 10%">Category</th>
+                        <th style="width: 12%">Assigned</th>
+                        <th style="width: 10%">Priority</th>
+                        <th style="width: 9%">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="logArea" class="debug-log"></div>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="editModal" class="modal-overlay">
+        <div class="modal" style="width: 550px">
+            <h2>Update Tracking</h2>
+            <p id="editSubject" style="font-size: 0.8rem; color: #9ca3af; margin-bottom: 1rem; border-left: 3px solid #3b82f6; padding-left: 0.8rem;"></p>
+            <div style="display:flex; gap:1rem">
+                <div class="modal-field" style="flex:1">
+                    <label>Status</label>
+                    <select id="editStatus" style="width:100%"></select>
+                    <div id="muStatusContainer" style="display:none; margin-top:0.8rem; background:rgba(255,255,255,0.03); padding:0.8rem; border-radius:0.6rem; border:1px solid rgba(255,255,255,0.08);">
+                        <label style="font-size:0.65rem; color:#9ca3af; margin-bottom:0.5rem; display:block; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Individual Check-off</label>
+                        <div style="display:flex; gap:0.6rem">
+                            <div id="btnMU_WIP" class="mu-pill" onclick="setMyMUStatus('⏳')">⏳ WIP</div>
+                            <div id="btnMU_DONE" class="mu-pill mu-pill-done" onclick="setMyMUStatus('✅')">✅ DONE</div>
+                        </div>
+                        <div id="muFeedback" style="font-size:0.65rem; color:#3b82f6; margin-top:0.5rem; font-weight:500;"></div>
+                    </div>
+                </div>
+                <div class="modal-field" style="flex:1"><label>Category</label><select id="editCategory" style="width:100%"></select></div>
+            </div>
+            <div class="modal-field">
+                <label>Assigned Agents</label>
+                <div style="position:relative">
+                    <div id="agentSelectBtn" onclick="toggleAgentList()" style="background: #1a1d24; border: 1px solid rgba(255,255,255,0.1); padding: 0.6rem 0.8rem; border-radius: 0.4rem; cursor: pointer; font-size: 0.85rem; display: flex; justify-content: space-between; align-items: center;">
+                        <span id="selectedAgentsText">Select Agents...</span>
+                        <span>▼</span>
+                    </div>
+                    <div id="agentDropdown" style="display: none; position: absolute; top: 100%; left: 0; width: 100%; background: #16191f; border: 1px solid rgba(255,255,255,0.2); border-radius: 0.4rem; z-index: 1001; max-height: 200px; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); padding: 0.5rem;">
+                        <div id="agentCheckboxes" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-field"><label>Priority</label><select id="editPriority" style="width:100%"></select></div>
+            <div class="modal-field"><label>Resolution Notes</label><textarea id="editNotes" rows="3" style="width:100%"></textarea></div>
+            <div style="display:flex; justify-content: flex-end; gap: 0.75rem">
+                <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+                <button class="btn-primary" onclick="saveUpdate()">Update</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal" style="width: 600px; max-height: 90vh; overflow-y: auto;">
+            <h2>System Settings</h2>
+            <div class="modal-field"><label>Mailbox</label><select id="setMailbox" style="width:100%"></select></div>
+            <div style="display:flex; gap:1rem">
+                <div class="modal-field" style="flex:1"><label>Limit</label><select id="setLimit" style="width:100%"><option value="100">100</option><option value="500">500</option><option value="1000">1000</option></select></div>
+                <div class="modal-field" style="flex:1"><label>Refresh (s)</label><input type="number" id="setRefresh" style="width:100%"></div>
+            </div>
+            <div class="modal-field"><label>Statuses</label><input type="text" id="setStatusList" style="width:100%"></div>
+            <div class="modal-field"><label>Categories</label><input type="text" id="setCategoryList" style="width:100%"></div>
+            <div class="modal-field"><label>Priorities</label><input type="text" id="setPriorityList" style="width:100%"></div>
+            <div class="modal-field"><label>Agents</label><input type="text" id="setUserList" style="width:100%"></div>
+            <div class="modal-field"><label>Move to Folder on Close</label><input type="text" id="setCompletedFolder" style="width:100%"></div>
+            <div class="modal-field"><label>Audit Log Folder Path</label><input type="text" id="setLogPath" style="width:100%"></div>
+            <div class="modal-field"><label>Current User Name</label><input type="text" id="setCurrUser" style="width:100%"></div>
+            <div style="display:flex; justify-content: flex-end; gap: 0.75rem">
+                <button class="btn-secondary" onclick="closeSettings()">Cancel</button>
+                <button class="btn-primary" onclick="saveSettings()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Response Modal -->
+    <div id="responseModal" class="modal-overlay">
+        <div class="modal" style="width: 500px; max-height: 85vh; overflow-y: auto;">
+            <h2>Respond to Email</h2>
+            <p id="respSubject" style="font-size: 0.8rem; color: #9ca3af; margin-bottom: 1.5rem; border-left: 3px solid #8b5cf6; padding-left: 0.8rem;"></p>
+            
+            <div class="modal-field">
+                <label>Select Draft Template</label>
+                <select id="draftSelect" onchange="onDraftChange()" style="width: 100%"></select>
+            </div>
+
+            <div id="dynamicForm" style="display: none; margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1rem;">
+                <h4 style="font-size: 0.75rem; color: #8b5cf6; margin-bottom: 0.8rem;">Fill Placeholders</h4>
+                <div id="formFields"></div>
+            </div>
+
+            <div style="display:flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem">
+                <button class="btn-secondary" onclick="closeResponse()">Cancel</button>
+                <button class="btn-primary" id="btnProceed" style="display:none; background:#8b5cf6" onclick="executeReply()">Send Response</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var olApp, ns, fullData = [], DEMO_MODE = false, syncTimer = null, countdownTimer = null;
+        var config = { 
+            mailboxName: "Default", 
+            maxEmails: 200, 
+            refreshInterval: 60, 
+            completedFolder: "", 
+            logFolderPath: "",
+            currentUser: "",
+            statusList: ["NEW", "WIP", "CLOSED", "CANCELLED"], 
+            priorityList: ["Low", "Normal", "High", "Critical"], 
+            userList: ["Agent_Alpha", "Agent_Beta"], 
+            categoryList: ["Request", "Issue", "Inquiry"] 
+        };
+        var currentEditId, currentRespId, draftData = [], currentMUStatus = "", resolvedMailboxName = "";
+
+        function logDebug(tag, msg) {
+            var area = document.getElementById("logArea");
+            if(!area) return;
+            var entry = document.createElement("div");
+            entry.className = "debug-entry";
+            entry.innerHTML = '<span class="debug-tag">[' + tag + ']</span> ' + new Date().toLocaleTimeString() + " - " + msg;
+            area.appendChild(entry);
+            area.scrollTop = area.scrollHeight;
+        }
+
+        window.onload = function() {
+            if (checkOutlook()) {
+                logDebug("SYSTEM", "Outlook Connected.");
+            } else {
+                DEMO_MODE = true;
+                logDebug("DEMO", "Outlook missing. Demo mode active.");
+            }
+            loadConfig();
+            setupFilters();
+            syncEmails();
+            startLiveSync();
+        };
+
+        function checkOutlook() {
+            try {
+                if (!olApp) olApp = new ActiveXObject("Outlook.Application");
+                if (!ns) ns = olApp.GetNamespace("MAPI");
+                // Try a dummy call to verify connection
+                var test = ns.Folders.Count;
+                return true;
+            } catch(e) {
+                try {
+                    // Force a new instance if the old one is stale
+                    olApp = new ActiveXObject("Outlook.Application");
+                    ns = olApp.GetNamespace("MAPI");
+                    ns.Logon("", "", false, false);
+                    return true;
+                } catch(e2) {
+                    return false;
+                }
+            }
+        }
+
+        function startLiveSync() {
+            if(countdownTimer) clearInterval(countdownTimer);
+            var val = config.refreshInterval;
+            document.getElementById("timer").innerText = val;
+            countdownTimer = setInterval(function() {
+                val--;
+                if(val <= 0) { syncEmails(); val = config.refreshInterval; }
+                document.getElementById("timer").innerText = val;
+            }, 1000);
+        }
+
+        function loadConfig() {
+            try {
+                var fso = new ActiveXObject("Scripting.FileSystemObject");
+                var path = fso.GetParentFolderName(window.location.pathname.substring(1)) + "\\config.json";
+                if(fso.FileExists(path)) {
+                    var file = fso.OpenTextFile(path, 1);
+                    var loaded = JSON.parse(file.ReadAll());
+                    file.Close();
+                    if(loaded) for(var k in loaded) config[k] = loaded[k];
+                    logDebug("CONFIG", "Loaded from file.");
+                    
+                    if (config.theme === "light") {
+                        document.body.className += " light-theme";
+                        document.getElementById("themeToggle").innerText = "☀️ Light";
+                    }
+                }
+            } catch(e) {}
+        }
+
+        function toggleTheme() {
+            var body = document.body;
+            var btn = document.getElementById("themeToggle");
+            if (body.className.indexOf("light-theme") === -1) {
+                body.className += " light-theme";
+                btn.innerText = "☀️ Light";
+                config.theme = "light";
+            } else {
+                body.className = body.className.replace(" light-theme", "");
+                btn.innerText = "🌙 Dark";
+                config.theme = "dark";
+            }
+            saveConfig();
+        }
+
+        function setupFilters() {
+            populate("statusFilter", config.statusList, true);
+            populate("editStatus", config.statusList, false);
+            populate("priorityFilter", config.priorityList, true);
+            populate("editPriority", config.priorityList, false);
+            populate("editCategory", config.categoryList, false);
+            var cont = document.getElementById("agentCheckboxes");
+            cont.innerHTML = "";
+            for(var i=0; i<config.userList.length; i++) {
+                cont.innerHTML += '<label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; padding: 0.3rem 0.5rem; font-size:0.8rem;"><input type="checkbox" name="agents" value="'+config.userList[i]+'" onchange="updateAgentText()"> '+config.userList[i]+'</label>';
+            }
+        }
+
+        function toggleAgentList() {
+            var d = document.getElementById("agentDropdown");
+            d.style.display = (d.style.display === "none") ? "block" : "none";
+        }
+
+        function updateAgentText() {
+            var ag = [];
+            var boxes = document.getElementsByName("agents");
+            for(var i=0; i<boxes.length; i++) if(boxes[i].checked) ag.push(boxes[i].value);
+            document.getElementById("selectedAgentsText").innerText = ag.length > 0 ? ag.join(", ") : "Select Agents...";
+        }
+
+        function populate(id, list, all) {
+            var el = document.getElementById(id);
+            if(!el) return;
+            el.innerHTML = all ? '<option value="All">All</option>' : '';
+            for(var i=0; i<list.length; i++) el.innerHTML += '<option value="' + list[i] + '">' + list[i] + '</option>';
+        }
+        function syncEmails() {
+            if(DEMO_MODE) { logDebug("SYNC", "Refreshed demo data."); render(); return; }
+            if(!checkOutlook()) {
+                logDebug("ERROR", "Outlook is closed. Please open Outlook.");
+                return;
+            }
+            logDebug("SYNC", "Scanning " + config.mailboxName + "...");
+            try {
+                var folder = getFolder(config.mailboxName, 6);
+                resolvedMailboxName = folder.Parent.Name;
+                document.getElementById("mailboxHeader").innerText = resolvedMailboxName;
+                
+                var items = folder.Items;
+                items.Sort("[ReceivedTime]", true);
+                fullData = [];
+                var count = Math.min(items.Count, config.maxEmails);
+                for(var i=1; i<=count; i++) {
+                    var item = items.Item(i);
+                    var entry = { id: item.EntryID, subject: item.Subject, sender: item.SenderName, receivedDate: new Date(item.ReceivedTime).toLocaleString(), status: "NEW", priority: "Normal", category: "Request", assignedTo: "Unassigned", categories: item.Categories || "" };
+                    parseCats(entry);
+                    fullData.push(entry);
+                }
+                render();
+                document.getElementById("lastUpdated").innerText = "Updated: " + new Date().toLocaleTimeString();
+            } catch(e) { logDebug("ERROR", e.message); }
+        }
+
+        function parseCats(e) {
+            var cats = e.categories.split(",");
+            var agents = [];
+            for(var i=0; i<cats.length; i++) {
+                var c = cats[i].trim();
+                if(c.indexOf("STATUS_") === 0) e.status = c.replace("STATUS_", "");
+                if(c.indexOf("PRIORITY_") === 0) e.priority = c.replace("PRIORITY_", "");
+                if(c.indexOf("TYPE_") === 0) e.category = c.replace("TYPE_", "");
+                if(c.indexOf("ASSIGNED_") === 0) agents.push(c.replace("ASSIGNED_", ""));
+            }
+            if(agents.length > 0) e.assignedTo = agents.join(", ");
+        }
+
+        function render() {
+            var s = {total: fullData.length, new: 0, wip: 0, closed: 0};
+            var agentCounts = { "Unassigned": 0 };
+            for(var k=0; k<config.userList.length; k++) agentCounts[config.userList[k]] = 0;
+
+            for(var i=0; i<fullData.length; i++) {
+                var d = fullData[i];
+                if(d.status === "NEW") s.new++;
+                if(d.status === "WIP") s.wip++;
+                if(d.status === "CLOSED") s.closed++;
+                
+                if(d.assignedTo === "Unassigned" || d.assignedTo === "") {
+                    agentCounts["Unassigned"]++;
+                } else {
+                    var agents = d.assignedTo.split(", ");
+                    for(var j=0; j<agents.length; j++) {
+                        var a = agents[j].trim();
+                        if(agentCounts[a] !== undefined) agentCounts[a]++;
+                    }
+                }
+            }
+            document.getElementById("statTotal").innerText = s.total;
+            document.getElementById("statNew").innerText = s.new;
+            document.getElementById("statWip").innerText = s.wip;
+            document.getElementById("statClosed").innerText = s.closed;
+
+            var agentGrid = document.getElementById("agentStats");
+            agentGrid.innerHTML = "";
+            // Always show Unassigned first
+            renderAgentCard("Unassigned", agentCounts["Unassigned"]);
+            for(var agent in agentCounts) {
+                if(agent !== "Unassigned") renderAgentCard(agent, agentCounts[agent]);
+            }
+            filterData();
+        }
+
+        function renderAgentCard(name, count) {
+            var grid = document.getElementById("agentStats");
+            var card = document.createElement("div");
+            card.className = "agent-card";
+            if(name === "Unassigned") card.style.borderColor = "rgba(239, 68, 68, 0.3)";
+            card.onclick = function(){ setAgentFilter(name === "Unassigned" ? "" : name); };
+            card.innerHTML = '<span class="agent-name">' + name + '</span><span class="agent-count">' + count + '</span>';
+            grid.appendChild(card);
+        }
+
+        function formatDate(date) {
+            if(!date) return "";
+            var d = new Date(date);
+            var pad = function(n) { return n < 10 ? '0' + n : n; };
+            return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + 
+                   pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+        }
+
+        function setFilter(s) {
+            document.getElementById("statusFilter").value = s;
+            filterData();
+        }
+
+        function setAgentFilter(name) {
+            document.getElementById("assigneeFilter").value = name;
+            filterData();
+        }
+
+        function filterData() {
+            var q = document.getElementById("searchInput").value.toLowerCase();
+            var st = document.getElementById("statusFilter").value;
+            var pr = document.getElementById("priorityFilter").value;
+            var ag = document.getElementById("assigneeFilter").value.toLowerCase();
+            var tbody = document.getElementById("tableBody");
+            tbody.innerHTML = "";
+            for(var i=0; i<fullData.length; i++) {
+                var d = fullData[i];
+                if((d.subject.toLowerCase().indexOf(q) !== -1 || d.sender.toLowerCase().indexOf(q) !== -1) && (st === "All" || d.status === st) && (pr === "All" || d.priority === pr) && (ag === "" || d.assignedTo.toLowerCase().indexOf(ag) !== -1)) {
+                    
+                    var muBadges = "";
+                    if (d.assignedTo.indexOf(",") !== -1) {
+                        var cats = (d.categories || "").split(",");
+                        for(var j=0; j<cats.length; j++) {
+                            var c = cats[j].trim();
+                            if(c.indexOf("MU_") === 0) {
+                                var parts = c.split("_");
+                                if(parts.length >= 3) {
+                                    muBadges += '<span class="mu-status-badge">' + parts[1] + ': ' + parts[2] + '</span>';
+                                }
+                            }
+                        }
+                    }
+
+                    var tr = document.createElement("tr");
+                    tr.innerHTML = '<td>'+d.receivedDate+'</td>' +
+                        '<td><a href="#" onclick="openMail(\''+d.id+'\')" class="subject-link">'+d.subject+'</a></td>' +
+                        '<td>'+d.sender+'</td>' +
+                        '<td><span class="badge '+getBadge(d.status)+'">'+d.status+'</span>' + muBadges + '</td>' +
+                        '<td>'+d.category+'</td>' +
+                        '<td>'+d.assignedTo+'</td>' +
+                        '<td>'+d.priority+'</td>' +
+                        '<td>' +
+                            '<div style="display:flex; gap:0.4rem">' +
+                                '<button class="btn-secondary" style="padding:2px 8px;font-size:0.7rem" onclick="openEdit(\''+d.id+'\')">Edit</button>' +
+                                '<button class="btn-primary" style="padding:2px 8px;font-size:0.7rem;background:#8b5cf6" onclick="openResponse(\''+d.id+'\')">Respond</button>' +
+                            '</div>' +
+                        '</td>';
+                    tbody.appendChild(tr);
+                }
+            }
+        }
+
+        function openEdit(id) {
+            var item = getItem(id);
+            if(!item) return;
+            currentEditId = id;
+            document.getElementById("agentDropdown").style.display = "none";
+            document.getElementById("editSubject").innerText = item.subject;
+            document.getElementById("editStatus").value = item.status;
+            document.getElementById("editCategory").value = item.category;
+            document.getElementById("editPriority").value = item.priority;
+            document.getElementById("editNotes").value = "";
+            
+            var boxes = document.getElementsByName("agents");
+            var assignedAgents = [];
+            var isUnassigned = (item.assignedTo === "Unassigned" || !item.assignedTo);
+            for(var i=0; i<boxes.length; i++) {
+                if(isUnassigned) {
+                    boxes[i].checked = (boxes[i].value === config.currentUser);
+                } else {
+                    boxes[i].checked = (item.assignedTo.indexOf(boxes[i].value) !== -1);
+                }
+                if(boxes[i].checked) assignedAgents.push(boxes[i].value);
+            }
+            updateAgentText();
+
+            // Multi-User Logic
+            var muCont = document.getElementById("muStatusContainer");
+            var stSel = document.getElementById("editStatus");
+            var muFeedback = document.getElementById("muFeedback");
+            muFeedback.innerText = "";
+            currentMUStatus = "";
+
+            if (assignedAgents.length > 1) {
+                stSel.disabled = true;
+                muCont.style.display = "block";
+                var itemCats = (item.categories || "").split(",");
+                var prefix = "MU_" + config.currentUser + "_";
+                for(var j=0; j<itemCats.length; j++) {
+                    var c = itemCats[j].trim();
+                    if(c.indexOf(prefix) === 0) {
+                        currentMUStatus = c.replace(prefix, "");
+                        muFeedback.innerText = "Current: " + currentMUStatus;
+                    }
+                }
+                // Update Pill Classes
+                document.getElementById("btnMU_WIP").className = "mu-pill" + (currentMUStatus === "⏳" ? " active" : "");
+                document.getElementById("btnMU_DONE").className = "mu-pill mu-pill-done" + (currentMUStatus === "✅" ? " active" : "");
+            } else {
+                stSel.disabled = false;
+                muCont.style.display = "none";
+            }
+
+            document.getElementById("editModal").style.display = "flex";
+        }
+
+        function setMyMUStatus(emoji) {
+            currentMUStatus = emoji;
+            document.getElementById("btnMU_WIP").className = "mu-pill" + (emoji === "⏳" ? " active" : "");
+            document.getElementById("btnMU_DONE").className = "mu-pill mu-pill-done" + (emoji === "✅" ? " active" : "");
+            document.getElementById("muFeedback").innerText = "Selected: " + emoji + " (Save to apply)";
+        }
+
+        function saveUpdate() {
+            var st = document.getElementById("editStatus").value;
+            var ct = document.getElementById("editCategory").value;
+            var pr = document.getElementById("editPriority").value;
+            var nt = document.getElementById("editNotes").value;
+            var ag = [];
+            var boxes = document.getElementsByName("agents");
+            for(var i=0; i<boxes.length; i++) if(boxes[i].checked) ag.push(boxes[i].value);
+
+            if((st === "CLOSED" || st === "CANCELLED") && !nt.trim()) { alert("Notes required for closing."); return; }
+
+            if(!DEMO_MODE) {
+                try {
+                    var oItem = ns.GetItemFromID(currentEditId);
+                    
+                    var finalStatus = st;
+                    var cats = (oItem.Categories || "").split(",");
+                    var freshCats = [];
+
+                    for(var k=0; k<cats.length; k++) {
+                        var c = cats[k].trim();
+                        if(c.indexOf("STATUS_") !== 0 && c.indexOf("PRIORITY_") !== 0 && c.indexOf("TYPE_") !== 0 && c.indexOf("ASSIGNED_") !== 0 && c.indexOf("MU_" + config.currentUser + "_") !== 0 && c !== "") {
+                            freshCats.push(c);
+                        }
+                    }
+
+                    freshCats.push("STATUS_" + st);
+                    freshCats.push("TYPE_" + ct);
+                    freshCats.push("PRIORITY_" + pr);
+                    for(var m=0; m<ag.length; m++) freshCats.push("ASSIGNED_" + ag[m]);
+                    
+                    if (ag.length > 1 && currentMUStatus) {
+                        freshCats.push("MU_" + config.currentUser + "_" + currentMUStatus);
+                    }
+
+                    if (ag.length > 1) {
+                        var completedCount = 0;
+                        for (var n=0; n<ag.length; n++) {
+                            var target = "MU_" + ag[n] + "_✅";
+                            var found = false;
+                            for (var p=0; p<freshCats.length; p++) {
+                                if (freshCats[p].trim() === target) { found = true; break; }
+                            }
+                            if (found) completedCount++;
+                        }
+                        
+                        if (completedCount === ag.length) {
+                            finalStatus = "CLOSED";
+                            for(var q=0; q<freshCats.length; q++) {
+                                if (freshCats[q].indexOf("STATUS_") === 0) freshCats[q] = "STATUS_CLOSED";
+                            }
+                            logDebug("SYSTEM", "All agents completed. Marking as CLOSED.");
+                        } else {
+                            finalStatus = "WIP";
+                            for(var q=0; q<freshCats.length; q++) {
+                                if (freshCats[q].indexOf("STATUS_") === 0) freshCats[q] = "STATUS_WIP";
+                            }
+                        }
+                    }
+
+                    oItem.Categories = freshCats.join(", ");
+                    oItem.Save();
+
+                    if(finalStatus === "CLOSED" && config.completedFolder) {
+                        // Re-fetch item to avoid "message changed" error during move
+                        var refreshedItem = ns.GetItemFromID(oItem.EntryID);
+                        moveMail(refreshedItem, config.completedFolder);
+                    }
+                    
+                    logToCSV(oItem.Subject, "UPDATE", finalStatus, ag.join(";"), pr, nt);
+                    logDebug("SAVE", "Updated " + oItem.Subject + " to " + finalStatus);
+                    
+                    updateLocal(currentEditId, finalStatus, ct, pr, ag.join(", "));
+                } catch(e) { alert("Save Error: " + e.message); }
+            }
+            
+            closeModal();
+            render();
+        }
+
+        function moveMail(item, targetName) {
+            try {
+                // Get the root folder of the mailbox (Parent of Inbox)
+                var root = getFolder(config.mailboxName, 6).Parent;
+                var targetFolder;
+                try {
+                    targetFolder = root.Folders.Item(targetName);
+                } catch(e) {
+                    logDebug("ERROR", "Folder '" + targetName + "' not found at root.");
+                    return;
+                }
+                item.Move(targetFolder);
+                logDebug("MOVE", "Moved to " + targetName);
+            } catch(e) { 
+                logDebug("ERROR", "Move failed: " + e.message);
+            }
+        }
+
+        function logToCSV(subject, action, status, assigned, priority, notes) {
+            try {
+                var fso = new ActiveXObject("Scripting.FileSystemObject");
+                if(!fso.FolderExists(config.logFolderPath)) {
+                    try { fso.CreateFolder(config.logFolderPath); } catch(e) { logDebug("ERROR", "Cannot create log folder: " + config.logFolderPath); return; }
+                }
+                var path = config.logFolderPath + "\\OutlookAuditLogs.csv";
+                var exists = fso.FileExists(path);
+                
+                var file;
+                try {
+                    // Open for Appending (8), Create if not exists (true), Use Unicode (-1)
+                    file = fso.OpenTextFile(path, 8, true, -1); 
+                } catch(e) {
+                    if (e.message.indexOf("Permission denied") !== -1) {
+                        alert("CANNOT LOG: The CSV file is open in another program (likely Excel). Please close 'OutlookAuditLogs.csv' to enable logging.");
+                        logDebug("ERROR", "CSV file locked by another process.");
+                    } else {
+                        logDebug("ERROR", "CSV open failed: " + e.message);
+                    }
+                    return;
+                }
+
+                if(!exists) {
+                    file.WriteLine("Mailbox,Subject,Action,Status,AssignedTo,Priority,Notes,Assigned_DateTime,WIP_DateTime,Closed_DateTime");
+                }
+                
+                var now = formatDate(new Date());
+                var assignedAt = (assigned && assigned !== "Unassigned") ? now : "";
+                var wipAt = (status === "WIP") ? now : "";
+                var closedAt = (status === "CLOSED") ? now : "";
+                
+                var cleanNotes = notes ? notes.replace(/\"/g, '""').replace(/\r?\n/g, " ") : "";
+                var cleanSubject = subject ? subject.replace(/\"/g, '""') : "";
+
+                // Use double quotes for CSV safety
+                var line = [
+                    '"' + (resolvedMailboxName || config.mailboxName) + '"', 
+                    '"' + cleanSubject + '"', 
+                    '"' + action + '"', 
+                    '"' + status + '"', 
+                    '"' + assigned + '"', 
+                    '"' + priority + '"', 
+                    '"' + cleanNotes + '"', 
+                    '"' + assignedAt + '"', 
+                    '"' + wipAt + '"', 
+                    '"' + closedAt + '"'
+                ].join(",");
+                
+                file.WriteLine(line);
+                file.Close();
+                logDebug("LOG", "Audit entry created.");
+            } catch(e) { logDebug("ERROR", "CSV log failed: " + e.message); }
+        }
+
+        function updateCats(item, st, ct, pr, ag) {
+            var old = (item.Categories || "").split(",");
+            var fresh = [];
+            for(var i=0; i<old.length; i++) {
+                var c = old[i].trim();
+                if(c.indexOf("STATUS_") !== 0 && c.indexOf("PRIORITY_") !== 0 && c.indexOf("TYPE_") !== 0 && c.indexOf("ASSIGNED_") !== 0 && c !== "") fresh.push(c);
+            }
+            fresh.push("STATUS_" + st);
+            fresh.push("TYPE_" + ct);
+            fresh.push("PRIORITY_" + pr);
+            for(var j=0; j<ag.length; j++) fresh.push("ASSIGNED_" + ag[j]);
+            item.Categories = fresh.join(", ");
+        }
+
+        function moveMail(item, name) {
+            try {
+                var root = getFolder(config.mailboxName, 6).Parent;
+                var target;
+                try { target = root.Folders(name); } catch(e) { target = root.Folders.Add(name); }
+                item.Move(target);
+            } catch(e) {}
+        }
+
+        function openSettings() {
+            var sm = document.getElementById("setMailbox");
+            sm.innerHTML = '<option value="Default">Primary</option>';
+            if(!DEMO_MODE) { 
+                try { 
+                    var stores = ns.Stores; 
+                    for(var i=1; i<=stores.Count; i++) {
+                        var name = stores.Item(i).DisplayName;
+                        sm.innerHTML += '<option value="'+name+'">'+name+'</option>'; 
+                    }
+                } catch(e){} 
+            }
+            document.getElementById("setMailbox").value = config.mailboxName;
+            document.getElementById("setLimit").value = config.maxEmails;
+            document.getElementById("setRefresh").value = config.refreshInterval;
+            document.getElementById("setStatusList").value = config.statusList.join(", ");
+            document.getElementById("setCategoryList").value = config.categoryList.join(", ");
+            document.getElementById("setPriorityList").value = config.priorityList.join(", ");
+            document.getElementById("setUserList").value = config.userList.join(", ");
+            document.getElementById("setCompletedFolder").value = config.completedFolder;
+            document.getElementById("setLogPath").value = config.logFolderPath;
+            document.getElementById("setCurrUser").value = config.currentUser || "";
+            document.getElementById("settingsModal").style.display = "flex";
+        }
+
+        function saveSettings() {
+            config.mailboxName = document.getElementById("setMailbox").value;
+            config.maxEmails = parseInt(document.getElementById("setLimit").value);
+            config.refreshInterval = parseInt(document.getElementById("setRefresh").value);
+            config.statusList = document.getElementById("setStatusList").value.split(",").map(function(s){return s.trim();});
+            config.categoryList = document.getElementById("setCategoryList").value.split(",").map(function(s){return s.trim();});
+            config.priorityList = document.getElementById("setPriorityList").value.split(",").map(function(s){return s.trim();});
+            config.userList = document.getElementById("setUserList").value.split(",").map(function(s){return s.trim();});
+            config.completedFolder = document.getElementById("setCompletedFolder").value.trim();
+            config.logFolderPath = document.getElementById("setLogPath").value.trim();
+            config.currentUser = document.getElementById("setCurrUser").value.trim();
+            
+            saveConfig();
+            closeSettings();
+            setupFilters();
+            syncEmails();
+            startLiveSync();
+            alert("Settings Saved.");
+        }
+
+        function saveConfig() {
+            try {
+                var fso = new ActiveXObject("Scripting.FileSystemObject");
+                var path = fso.GetParentFolderName(window.location.pathname.substring(1)) + "\\config.json";
+                var f = fso.CreateTextFile(path, true);
+                f.Write(JSON.stringify(config, null, 4));
+                f.Close();
+                logDebug("CONFIG", "Saved successfully.");
+            } catch(e) { logDebug("ERROR", "Config save failed: " + e.message); }
+        }
+
+        function openResponse(id) {
+            currentRespId = id;
+            var item = getItem(id);
+            document.getElementById("respSubject").innerText = item.subject;
+            var ds = document.getElementById("draftSelect");
+            ds.innerHTML = '<option value="">-- Select Template --</option>';
+            if(!DEMO_MODE) {
+                try {
+                    var draftFolder = getFolder(config.mailboxName, 16); 
+                    var items = draftFolder.Items;
+                    draftData = [];
+                    for (var i = 1; i <= items.Count; i++) {
+                        var d = items.Item(i);
+                        var ph = [];
+                        var regex = /\[\$([a-zA-Z0-9_]+)\]/g;
+                        var match;
+                        while ((match = regex.exec(d.HTMLBody)) !== null) if (ph.indexOf(match[1]) === -1) ph.push(match[1]);
+                        draftData.push({ id: d.EntryID, subject: d.Subject, placeholders: ph });
+                        ds.innerHTML += '<option value="' + d.EntryID + '">' + d.Subject + '</option>';
+                    }
+                } catch (e) { logDebug("ERROR", "Drafts failed: " + e.message); }
+            }
+            document.getElementById("responseModal").style.display = "flex";
+        }
+
+        function onDraftChange() {
+            var id = document.getElementById("draftSelect").value;
+            var form = document.getElementById("dynamicForm");
+            var fields = document.getElementById("formFields");
+            var btn = document.getElementById("btnProceed");
+            fields.innerHTML = "";
+            if (!id) { form.style.display = "none"; btn.style.display = "none"; return; }
+            var d = null;
+            for (var i = 0; i < draftData.length; i++) if (draftData[i].id === id) d = draftData[i];
+            if (d.placeholders.length > 0) {
+                for (var j = 0; j < d.placeholders.length; j++) {
+                    var p = d.placeholders[j];
+                    fields.innerHTML += '<div class="modal-field"><label>' + p + '</label><input type="text" id="var_' + p + '" style="width:100%"></div>';
+                }
+                form.style.display = "block";
+            } else { form.style.display = "none"; }
+            btn.style.display = "block";
+        }
+
+        function executeReply() {
+            try {
+                var draftId = document.getElementById("draftSelect").value;
+                var d = null;
+                for (var i = 0; i < draftData.length; i++) if (draftData[i].id === draftId) d = draftData[i];
+                if (!DEMO_MODE) {
+                    var oMail = ns.GetItemFromID(currentRespId);
+                    var oDraft = ns.GetItemFromID(draftId);
+                    var oReply = oMail.ReplyAll();
+                    var html = oDraft.HTMLBody;
+                    for (var j = 0; j < d.placeholders.length; j++) {
+                        var p = d.placeholders[j];
+                        var val = document.getElementById("var_" + p).value;
+                        html = html.replace("[$" + p + "]", val);
+                    }
+                    oReply.HTMLBody = html + oReply.HTMLBody;
+                    oReply.Display();
+                }
+                closeResponse();
+            } catch (e) { alert(e.message); }
+        }
+
+        function closeResponse() { document.getElementById("responseModal").style.display = "none"; }
+
+        function closeModal() { document.getElementById("editModal").style.display = "none"; }
+        function closeSettings() { document.getElementById("settingsModal").style.display = "none"; }
+        function getBadge(s) { if(s==="CLOSED") return "status-completed"; if(s==="WIP") return "status-progress"; if(s==="CANCELLED") return "status-cancelled"; return "status-pending"; }
+        function getItem(id) { for(var i=0; i<fullData.length; i++) if(fullData[i].id === id) return fullData[i]; return null; }
+        function updateLocal(id, st, ct, pr, ag) { var d = getItem(id); if(d){ d.status=st; d.category=ct; d.priority=pr; d.assignedTo=ag; } }
+        function getFolder(m, t) { 
+            if(m==="Default") return ns.GetDefaultFolder(t); 
+            try {
+                var stores = ns.Stores;
+                for (var i = 1; i <= stores.Count; i++) {
+                    if (stores.Item(i).DisplayName === m) return stores.Item(i).GetDefaultFolder(t);
+                }
+            } catch(e) {}
+            try {
+                var r = ns.CreateRecipient(m); 
+                r.Resolve(); 
+                if(r.Resolved) return ns.GetSharedDefaultFolder(r, t);
+            } catch(e) {}
+            return ns.GetDefaultFolder(t);
+        }
+        function openMail(id) { if(DEMO_MODE) return; try { ns.GetItemFromID(id).Display(); } catch(e){} }
+    </script>
+</body>
+</html>

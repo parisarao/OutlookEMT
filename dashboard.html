@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Outlook Email Management Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="title-section">
+                <h1>Email Management Dashboard</h1>
+                <p>Real-time Outlook Sync & Tracking</p>
+                <div class="status-header">
+                    <span id="statusDot" class="status-dot"></span>
+                    <span id="lastUpdated">Please Connect Folder...</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="btnConnect" class="btn-primary" onclick="connectFolder()">📂 Connect Folder</button>
+                <button id="btnSync" class="btn-secondary" onclick="loadData()">🔄 Refresh Sync</button>
+                <button id="btnSettings" class="btn-secondary" onclick="openSettings()" title="Settings">⚙️</button>                <button id="btnStop" class="btn-secondary" style="color: #ff4444;" onclick="stopEngine()" title="Stop Engine">🛑 Stop</button>
+                <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Toggle Theme">🌙 Dark</button>
+            </div>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-card" onclick="setFilter('All', 'All')" style="cursor: pointer">
+                <div class="stat-label">Total Emails</div>
+                <div id="statTotal" class="stat-value">0</div>
+            </div>
+            <div class="stat-card" onclick="setFilter('NEW', 'All')" style="cursor: pointer">
+                <div class="stat-label">New</div>
+                <div id="statNew" class="stat-value">0</div>
+            </div>
+            <div class="stat-card" onclick="setFilter('WIP', 'All')" style="cursor: pointer">
+                <div class="stat-label">In Progress (WIP)</div>
+                <div id="statWip" class="stat-value">0</div>
+            </div>
+            <div class="stat-card" onclick="setFilter('CANCELLED', 'All')" style="cursor: pointer">
+                <div class="stat-label">Cancelled</div>
+                <div id="statCancelled" class="stat-value">0</div>
+            </div>
+            <div class="stat-card" onclick="setFilter('CLOSED', 'All')" style="cursor: pointer">
+                <div class="stat-label">Closed</div>
+                <div id="statClosed" class="stat-value">0</div>
+            </div>
+        </div>
+
+        <div id="agentStats" class="agent-stats-grid">
+            <!-- Dynamically populated by JS -->
+        </div>
+
+        <div class="controls">
+            <div class="search-wrapper">
+                <input type="text" id="searchInput" placeholder="Search by Subject or Sender..." onkeyup="filterData()">
+            </div>
+            <select id="statusFilter" onchange="filterData()">
+                <option value="All">All Statuses</option>
+            </select>
+            <select id="priorityFilter" onchange="filterData()">
+                <option value="All">All Priorities</option>
+            </select>
+            <input type="text" id="assigneeFilter" placeholder="Filter by Assignee..." onkeyup="filterData()" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: white; width: 150px;">
+        </div>
+
+        <div class="table-container">
+            <table id="emailTable">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Subject</th>
+                        <th>Sender</th>
+                        <th>Status</th>
+                        <th>Type</th>
+                        <th>Assigned</th>
+                        <th>Priority</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <!-- Data injected here -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="editModal" class="modal-overlay">
+        <div class="modal">
+            <h2>Update Email Tracking</h2>
+            <p id="editSubject" style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem; border-bottom: 1px solid var(--card-border); padding-bottom: 0.5rem;"></p>
+            <div class="modal-field">
+                <label>Status</label>
+                <select id="editStatus"></select>
+            </div>
+            <div class="modal-field">
+                <label>Assigned To</label>
+                <div id="singleUserMode">
+                    <input type="text" id="editAssignedSingle" readonly>
+                </div>
+                <div id="multiUserMode" style="display: none;">
+                    <div id="assigneeCheckboxes" class="checkbox-container">
+                        <!-- Checkboxes populated dynamically -->
+                    </div>
+                </div>
+                <div style="margin-top: 0.5rem;">
+                    <label style="display: flex; align-items: center; cursor: pointer; font-size: 0.9rem;">
+                        <input type="checkbox" id="enableMultiUser" style="margin-right: 0.5rem;">
+                        Assign to secondary users?
+                    </label>
+                </div>
+            </div>
+            <div class="modal-field">
+                <label>Priority</label>
+                <select id="editPriority"></select>
+            </div>
+            <div class="modal-field">
+                <label>Type</label>
+                <select id="editType"></select>
+            </div>
+            <div class="modal-field">
+                <label>Closing Notes</label>
+                <textarea id="editNotes" rows="4" placeholder="Enter resolution details, case summary, or notes (required for Closed/Cancelled status)"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+                <button class="btn-primary" onclick="saveUpdate()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal">
+            <h2>Extraction Settings</h2>
+            <div class="modal-field">
+                <label>Target Mailbox / Recipient</label>
+                <input type="text" id="setMailbox" placeholder="Default (or email/name)">
+                <p style="font-size: 0.7rem; opacity: 0.6; margin-top: 0.3rem">Leave 'Default' for your primary inbox.</p>
+            </div>
+            <div class="modal-field">
+                <label>Max Emails to Extract</label>
+                <select id="setLimit">
+                    <option value="100">100 (Fastest)</option>
+                    <option value="500">500</option>
+                    <option value="1000" selected>1,000 (Default)</option>
+                    <option value="2000">2,000</option>
+                    <option value="5000">5,000 (Detailed)</option>
+                </select>
+            </div>
+            <div class="modal-field">
+                <label>Auto-Refresh Interval (Seconds)</label>
+                <input type="number" id="setInterval" min="15" value="60">
+            </div>
+            <div class="modal-field">
+                <label>Status Options (Comma separated)</label>
+                <input type="text" id="setStatusList" placeholder="NEW, WIP, CLOSED, CANCELLED">
+            </div>
+            <div class="modal-field">
+                <label>Priority Options (Comma separated)</label>
+                <input type="text" id="setPriorityList" placeholder="Low, Normal, High, Critical">
+            </div>
+            <div class="modal-field">
+                <label>Type Options (Comma separated)</label>
+                <input type="text" id="setTypeList" placeholder="Request, Issue, Inquiry, Feedback">
+            </div>
+            <div class="modal-field">
+                <label>User List (Comma separated)</label>
+                <input type="text" id="setUserList" placeholder="User1, User2, User3">
+                <p style="font-size: 0.7rem; opacity: 0.6; margin-top: 0.3rem">List of available users for assignment.</p>
+            </div>
+            <div class="modal-field">
+                <label>Audit Log Folder Path</label>
+                <input type="text" id="setLogPath" placeholder="C:\Logs (Optional)">
+                <p style="font-size: 0.7rem; opacity: 0.6; margin-top: 0.3rem">Folder where OutlookAuditLogs.xlsx will be saved.</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeSettings()">Cancel</button>
+                <button class="btn-primary" onclick="saveSettings()">Apply Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="data-container"></div>
+    <!-- Response Modal -->
+    <div id="responseModal" class="modal-overlay">
+        <div class="modal" style="max-height: 85vh; overflow-y: auto;">
+            <h2>Respond to Email</h2>
+            <div class="modal-field">
+                <label>Select Draft Template</label>
+                <select id="draftSelect" onchange="onDraftChange()">
+                    <option value="">-- Choose a Draft --</option>
+                </select>
+            </div>
+
+            <div id="dynamicForm" style="display: none; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--card-border);">
+                <h4 style="color: var(--accent-blue); margin-bottom: 1rem;">Placeholder Inputs</h4>
+                <div id="formFields"></div>
+            </div>
+            
+            <div class="modal-actions" style="margin-top: 2rem;">
+                <button class="btn-secondary" onclick="closeResponse()">Cancel</button>
+                <button class="btn-primary" id="btnProceed" style="display: none" onclick="executeReply()">Proceed to Reply</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let notifiedEmails = new Set(); // Track which emails we've notified about
+        let LOCAL_USERNAME = ""; // Bound from my_identity.json
+
+        function isNewEmail(receivedDate) {
+            const emailDate = new Date(receivedDate);
+            const currentDate = new Date();
+            const diffMs = currentDate - emailDate;
+            const diffHours = diffMs / (1000 * 60 * 60);
+            return diffHours <= 2;
+        }
+
+        function showToastNotification(title, count) {
+            const toast = document.createElement('div');
+            toast.className = 'toast-notification';
+            toast.innerHTML = `✨ ${count} New Email${count > 1 ? 's' : ''} Arrived!`;
+            document.body.appendChild(toast);
+            
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                toast.remove();
+            }, 5000);
+        }
+
+        async function reloadDataScript() {
+            if (!folderHandle) return;
+            
+            try {
+                // Load Identity
+                try {
+                    const idFile = await folderHandle.getFileHandle('my_identity.json');
+                    const idBlob = await idFile.getFile();
+                    const idText = await idBlob.text();
+                    const idObj = JSON.parse(idText);
+                    LOCAL_USERNAME = idObj.username;
+                } catch (e) {
+                    console.warn('Identity not bound yet');
+                }
+
+                // Load Email Data info
+                const dataFile = await folderHandle.getFileHandle('data.json');
+                const dFile = await dataFile.getFile();
+                const dText = await dFile.text();
+                let dObj = JSON.parse(dText);
+
+                if (dObj) {
+                    fullData = dObj.emails || [];
+                    if (dObj.currentUser) CURRENT_USER = dObj.currentUser;
+                    
+                    if (dObj.configLists) {
+                        const sf = document.getElementById('statusFilter');
+                        const pf = document.getElementById('priorityFilter');
+                        const es = document.getElementById('editStatus');
+                        const ep = document.getElementById('editPriority');
+                        const et = document.getElementById('editType');
+                        
+                        const sVal = sf.value;
+                        const pVal = pf.value;
+
+                        sf.innerHTML = '<option value="All">All Statuses</option>';
+                        es.innerHTML = '';
+                        dObj.configLists.statuses.forEach(rawS => {
+                            const s = rawS.trim();
+                            if (!s) return;
+                            sf.innerHTML += `<option value="${s}">${s}</option>`;
+                            es.innerHTML += `<option value="${s}">${s}</option>`;
+                        });
+                        sf.value = sVal || "All";
+
+                        pf.innerHTML = '<option value="All">All Priorities</option>';
+                        ep.innerHTML = '';
+                        dObj.configLists.priorities.forEach(rawP => {
+                            const p = rawP.trim();
+                            if (!p) return;
+                            pf.innerHTML += `<option value="${p}">${p}</option>`;
+                            ep.innerHTML += `<option value="${p}">${p}</option>`;
+                        });
+                        pf.value = pVal || "All";
+                        
+                        et.innerHTML = '';
+                        if (dObj.configLists.types) {
+                            dObj.configLists.types.forEach(rawT => {
+                                const t = rawT.trim();
+                                if (!t) return;
+                                et.innerHTML += `<option value="${t}">${t}</option>`;
+                            });
+                        }
+                        window.USER_LIST = dObj.configLists.users || [];
+                    }
+
+                    renderAll();
+                }
+
+                // Pulse check for LOCAL user
+                if (LOCAL_USERNAME) {
+                    try {
+                        const sFile = await folderHandle.getFileHandle(`status_${LOCAL_USERNAME}.json`);
+                        const sBlob = await sFile.getFile();
+                        const sText = await sBlob.text();
+                        const sObj = JSON.parse(sText);
+                        
+                        const hb = new Date(sObj.lastHeartbeat);
+                        const now = new Date();
+                        const diff = (now - hb) / 1000;
+                        const dot = document.getElementById('statusDot');
+                        if (diff < 120) {
+                            dot.classList.add('active');
+                            document.getElementById('lastUpdated').innerText = `Engine Live (${LOCAL_USERNAME}) | ` + new Date().toLocaleTimeString();
+                            document.getElementById('lastUpdated').style.color = 'var(--text-secondary)';
+                        } else {
+                            dot.classList.remove('active');
+                            document.getElementById('lastUpdated').innerText = `Engine Offline (${LOCAL_USERNAME})`;
+                            document.getElementById('lastUpdated').style.color = '#ff4444';
+                        }
+                    } catch (e) {
+                        console.warn('Local status not found');
+                    }
+                }
+
+                // Load Drafts Data
+                try {
+                    const draftFile = await folderHandle.getFileHandle('drafts.json');
+                    const drFile = await draftFile.getFile();
+                    const drText = await drFile.text();
+                    const draftData = JSON.parse(drText);
+                    if (draftData) {
+                        window.DRAFT_DATA = draftData;
+                        loadDraftOptions();
+                    }
+                } catch (e) {
+                    console.warn('Malformed drafts.json');
+                }
+            } catch (err) {
+                console.warn('Data sync failed:', err);
+                document.getElementById('lastUpdated').innerText = '⚠️ Sync Error: ' + err.message;
+                document.getElementById('lastUpdated').style.color = '#ff4444';
+            }
+        }
+
+        function updateDropdowns() {
+            // No longer needed via auto-update in reloadDataScript or manual load
+        }
+
+        async function loadData() {
+            reloadDataScript();
+        }
+
+        // Settings Logic
+        async function openSettings() { 
+            // Default list values
+            let statusListStr = "NEW, WIP, CLOSED, CANCELLED";
+            let priorityListStr = "Low, Normal, High, Critical";
+            let mailboxStr = "Default";
+            let logPathStr = "";
+            let limitStr = "1000";
+            let intervalStr = "60";
+            let typeListStr = "Request, Issue, Inquiry, Feedback";
+            let userListStr = "";
+
+            const cfg = await fetchConfig();
+            if (cfg) {
+                logPathStr = cfg.logFolderPath || "";
+                mailboxStr = cfg.mailboxName || "Default";
+                limitStr = cfg.maxEmails || 1000;
+                intervalStr = cfg.refreshInterval || 60;
+                if (cfg.statusList) statusListStr = cfg.statusList.join(', ');
+                if (cfg.priorityList) priorityListStr = cfg.priorityList.join(', ');
+                if (cfg.typeList) typeListStr = cfg.typeList.join(', ');
+                if (cfg.userList) userListStr = cfg.userList.join(', ');
+            }
+            
+            // Populate Fields
+            document.getElementById('setLogPath').value = logPathStr;
+            document.getElementById('setMailbox').value = mailboxStr;
+            document.getElementById('setLimit').value = limitStr;
+            document.getElementById('setInterval').value = intervalStr;
+            document.getElementById('setStatusList').value = statusListStr;
+            document.getElementById('setPriorityList').value = priorityListStr;
+            document.getElementById('setTypeList').value = typeListStr;
+            document.getElementById('setUserList').value = userListStr;
+            
+            document.getElementById('settingsModal').style.display = 'flex'; 
+        }
+
+        function closeSettings() { document.getElementById('settingsModal').style.display = 'none'; }
+
+        async function saveSettings() {
+            if (!folderHandle) { alert('Please connect folder first.'); return; }
+
+            const config = {
+                mailboxName: document.getElementById('setMailbox').value || 'Default',
+                maxEmails: parseInt(document.getElementById('setLimit').value) || 1000,
+                refreshInterval: parseInt(document.getElementById('setInterval').value) || 60,
+                statusList: document.getElementById('setStatusList').value.split(',').map(s => s.trim()).filter(s => s !== ""),
+                priorityList: document.getElementById('setPriorityList').value.split(',').map(p => p.trim()).filter(p => p !== ""),
+                typeList: document.getElementById('setTypeList').value.split(',').map(t => t.trim()).filter(t => t !== ""),
+                userList: document.getElementById('setUserList').value.split(',').map(u => u.trim()).filter(u => u !== ""),
+                logFolderPath: document.getElementById('setLogPath').value.trim()
+            };
+
+            try {
+                // 1. Write config.json
+                const fileHandle = await folderHandle.getFileHandle('config.json', { create: true });
+                const writable = await fileHandle.createWritable();
+                await writable.write(JSON.stringify(config, null, 2));
+                await writable.close();
+                
+                // 2. Signal immediate REFRESH to engine
+                const cmdHandle = await folderHandle.getFileHandle('command.txt', { create: true });
+                const cmdWriter = await cmdHandle.createWritable();
+                await cmdWriter.write('REFRESH');
+                await cmdWriter.close();
+
+                // 3. Update live sync timer
+                clearInterval(syncTimer);
+                syncTimer = setInterval(reloadDataScript, config.refreshInterval * 1000);
+                
+                closeSettings();
+                reloadDataScript();
+                alert('Settings Saved! Triggering immediate Outlook refresh...');
+            } catch (err) {
+                console.error('Save failed:', err);
+                alert('Detailed Error: ' + err.message);
+            }
+        }
+
+        async function stopEngine() {
+            if (!folderHandle) { alert('Please connect folder first.'); return; }
+            if (!confirm('Are you sure you want to STOP the background Outlook engine? You will need to restart it manually or use the Start button.')) return;
+
+            try {
+                const cmdHandle = await folderHandle.getFileHandle('command.txt', { create: true });
+                const cmdWriter = await cmdHandle.createWritable();
+                await cmdWriter.write('QUIT');
+                await cmdWriter.close();
+                
+                document.getElementById('lastUpdated').innerText = '🛑 Engine Stopped';
+                document.getElementById('btnStop').disabled = true;
+                document.getElementById('btnStop').style.opacity = '0.5';
+                alert('Stop command sent! The background engine will terminate shortly.');
+            } catch (err) {
+                console.error('Stop command failed:', err);
+                alert('Failed to send stop command: ' + err.message);
+            }
+        }
+
+        syncTimer = setInterval(reloadDataScript, 60000);
+
+        function renderAll() {
+            updateStats();
+            filterData();
+        }
+
+        function updateStats() {
+            document.getElementById('statTotal').innerText = fullData.length;
+            document.getElementById('statNew').innerText = fullData.filter(i => i.status === 'NEW' || i.status === 'Pending').length;
+            document.getElementById('statWip').innerText = fullData.filter(i => i.status === 'WIP' || i.status === 'InProgress').length;
+            document.getElementById('statCancelled').innerText = fullData.filter(i => i.status === 'CANCELLED').length;
+            document.getElementById('statClosed').innerText = fullData.filter(i => i.status === 'CLOSED' || i.status === 'Completed').length;
+
+            updateAgentCards();
+        }
+
+        let activeAgentFilter = null;
+
+        function updateAgentCards() {
+            const agentStatsDiv = document.getElementById('agentStats');
+            agentStatsDiv.innerHTML = '';
+
+            const agents = {};
+            fullData.forEach(item => {
+                const assignees = (item.assignedTo || "Unassigned").split(',').map(a => a.trim());
+                assignees.forEach(name => {
+                    if (name) {
+                        agents[name] = (agents[name] || 0) + 1;
+                    }
+                });
+            });
+
+            Object.keys(agents).sort().forEach(name => {
+                const card = document.createElement('div');
+                card.className = `agent-card ${activeAgentFilter === name ? 'active' : ''}`;
+                card.onclick = () => filterByAgent(name);
+                card.innerHTML = `
+                    <div class="agent-name">${name}</div>
+                    <div class="agent-count">${agents[name]}</div>
+                `;
+                agentStatsDiv.appendChild(card);
+            });
+        }
+
+        function filterByAgent(name) {
+            const input = document.getElementById('assigneeFilter');
+            if (activeAgentFilter === name) {
+                activeAgentFilter = null;
+                input.value = '';
+            } else {
+                activeAgentFilter = name;
+                input.value = name === "Unassigned" ? "" : name;
+            }
+            filterData();
+        }
+
+        function setFilter(status, priority) {
+            document.getElementById('statusFilter').value = status;
+            document.getElementById('priorityFilter').value = priority;
+            filterData();
+        }
+
+        function filterData() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const status = document.getElementById('statusFilter').value;
+            const priority = document.getElementById('priorityFilter').value;
+            const assignee = document.getElementById('assigneeFilter').value.toLowerCase();
+
+            const filtered = fullData.filter(item => {
+                const matchSearch = (item.subject || "").toLowerCase().includes(search) || (item.sender || "").toLowerCase().includes(search);
+                const matchStatus = status === 'All' || item.status === status;
+                const matchPriority = priority === 'All' || item.priority === priority;
+                const assignees = (item.assignedTo || "").toLowerCase().split(',').map(a => a.trim());
+                const matchAssignee = assignee === "" || assignees.some(a => a.includes(assignee));
+                return matchSearch && matchStatus && matchPriority && matchAssignee;
+            });
+
+            renderTable(filtered);
+        }
+
+        async function fetchConfig() {
+            if (!folderHandle) return null;
+            try {
+                const cfgFile = await folderHandle.getFileHandle('config.json');
+                const file = await cfgFile.getFile();
+                const content = await file.text();
+                const cfg = JSON.parse(content);
+                
+                // Update live sync timer if it changed
+                if (cfg.refreshInterval) {
+                    clearInterval(syncTimer);
+                    syncTimer = setInterval(reloadDataScript, cfg.refreshInterval * 1000);
+                }
+                
+                return cfg;
+            } catch (err) {
+                console.warn('Config load failed');
+            }
+            return null;
+        }
+
+        async function connectFolder() {
+            try {
+                folderHandle = await window.showDirectoryPicker();
+                document.getElementById('btnConnect').style.backgroundColor = 'var(--status-completed)';
+                document.getElementById('btnConnect').innerText = '✅ Folder Connected';
+                
+                const cfg = await fetchConfig();
+                if (cfg) {
+                    reloadDataScript();
+                }
+            } catch (err) {
+                if (err.name === 'AbortError') {
+                    console.log('Folder connection cancelled by user.');
+                } else {
+                    console.error('Folder connection failed:', err);
+                    alert('Connection failed: ' + err.message);
+                }
+            }
+        }
+
+        async function openOutlookEmail(id) {
+            if (!folderHandle) {
+                alert('Please click "Connect Folder" first.');
+                return;
+            }
+            try {
+                const cmdFileName = LOCAL_USERNAME ? `command_${LOCAL_USERNAME}.txt` : 'command.txt';
+                const fileHandle = await folderHandle.getFileHandle(cmdFileName, { create: true });
+                const writable = await fileHandle.createWritable();
+                await writable.write(`ID:${id}`);
+                await writable.close();
+            } catch (err) {
+                console.error('Failed to send command:', err);
+            }
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            let newEmailCount = 0;
+
+            data.sort((a, b) => new Date(b.receivedDate) - new Date(a.receivedDate)).forEach(item => {
+                const tr = document.createElement('tr');
+                const isNew = isNewEmail(item.receivedDate);
+                
+                // Track new emails for notification
+                if (isNew && !notifiedEmails.has(item.id)) {
+                    newEmailCount++;
+                    notifiedEmails.add(item.id);
+                }
+
+                // Add class if new
+                if (isNew) {
+                    tr.className = 'new-email-row';
+                }
+
+                const newBadge = isNew ? '<span class="new-badge">🆕 NEW</span>' : '';
+
+                tr.innerHTML = `
+                    <td style="color: var(--text-secondary); font-size: 0.8rem">${new Date(item.receivedDate).toLocaleString()}</td>
+                    <td><a href="javascript:void(0)" onclick="openOutlookEmail('${item.id}')" class="subject-link">${newBadge}${item.subject}</a></td>
+                    <td style="color: var(--text-secondary)">${(item.sender || "Unknown").split('@')[0]}</td>
+                    <td><span class="badge ${getStatusClass(item.status)}">${item.status}</span></td>
+                    <td style="color: var(--text-secondary); font-size: 0.9rem">${item.type || "—"}</td>
+                    <td style="color: var(--text-secondary); font-size: 0.9rem">${(item.assignedTo || "—").split(',').map(a => a.trim()).join(', ')}</td>
+                    <td><span class="${getPriorityClass(item.priority)}">${item.priority}</span></td>
+                    <td>
+                        <div style="display: flex; gap: 0.5rem">
+                            <button class="btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem" onclick="openEdit('${item.id}')">Edit</button>
+                            <button class="btn-primary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; background: var(--accent-purple);" onclick="openResponse('${item.id}')">Respond</button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // Show notification if there are new emails
+            if (newEmailCount > 0) {
+                showToastNotification('New Email', newEmailCount);
+            }
+        }
+
+        function getStatusClass(status) {
+            const s = (status || "").toUpperCase();
+            if (s === 'CLOSED' || s === 'COMPLETED') return 'status-completed';
+            if (s === 'WIP' || s === 'INPROGRESS' || s === 'IN PROGRESS') return 'status-progress';
+            if (s === 'CANCELLED') return 'status-cancelled';
+            return 'status-pending';
+        }
+
+        function getPriorityClass(prio) {
+            if (prio === 'Critical') return 'priority-critical';
+            if (prio === 'High') return 'priority-high';
+            return '';
+        }
+
+        function openEdit(id) {
+            const item = fullData.find(i => i.id === id);
+            if (!item) return;
+            
+            currentEditId = id;
+            document.getElementById('editSubject').innerText = item.subject;
+            document.getElementById('editStatus').value = item.status;
+            document.getElementById('editType').value = item.type || "Request";
+            
+            // Handle assignment mode
+            const currentAssignees = (item.assignedTo && item.assignedTo !== "—" && item.assignedTo !== "Unassigned") ? item.assignedTo.split(',').map(a => a.trim()) : [];
+            const currentUser = (typeof CURRENT_USER !== 'undefined') ? CURRENT_USER : 'Unassigned';
+            const formattedCurrentUser = currentUser.replace(/^([^,]+),\s*(.+)$/, "$2 $1");
+            
+            // Check if multiple users are assigned
+            const hasMultipleUsers = currentAssignees.length > 1 || (currentAssignees.length === 1 && currentAssignees[0] !== formattedCurrentUser);
+            
+            const enableMultiUserCheckbox = document.getElementById('enableMultiUser');
+            const singleUserMode = document.getElementById('singleUserMode');
+            const multiUserMode = document.getElementById('multiUserMode');
+            
+            if (hasMultipleUsers) {
+                // Show multi-user mode
+                enableMultiUserCheckbox.checked = true;
+                singleUserMode.style.display = 'none';
+                multiUserMode.style.display = 'block';
+                populateMultiUserCheckboxes(currentAssignees, formattedCurrentUser);
+            } else {
+                // Show single-user mode
+                enableMultiUserCheckbox.checked = false;
+                singleUserMode.style.display = 'block';
+                multiUserMode.style.display = 'none';
+                document.getElementById('editAssignedSingle').value = currentAssignees.length > 0 ? currentAssignees[0] : formattedCurrentUser;
+            }
+            
+            // Add event listener for the checkbox
+            enableMultiUserCheckbox.onchange = function() {
+                if (this.checked) {
+                    singleUserMode.style.display = 'none';
+                    multiUserMode.style.display = 'block';
+                    const currentValue = document.getElementById('editAssignedSingle').value;
+                    populateMultiUserCheckboxes([currentValue], formattedCurrentUser);
+                } else {
+                    multiUserMode.style.display = 'none';
+                    singleUserMode.style.display = 'block';
+                    // Get the first checked user or current user
+                    const checkedBoxes = document.querySelectorAll('#assigneeCheckboxes input[type="checkbox"]:checked');
+                    const firstUser = checkedBoxes.length > 0 ? checkedBoxes[0].value : formattedCurrentUser;
+                    document.getElementById('editAssignedSingle').value = firstUser;
+                }
+            };
+            
+            document.getElementById('editPriority').value = item.priority;
+            document.getElementById('editNotes').value = item.closingNotes || "";
+            document.getElementById('editModal').style.display = 'flex';
+        }
+
+        function populateMultiUserCheckboxes(currentAssignees, currentUser) {
+            const checkboxContainer = document.getElementById('assigneeCheckboxes');
+            checkboxContainer.innerHTML = '';
+            
+            (window.USER_LIST || []).forEach(user => {
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.id = `user_${user}`;
+                checkbox.value = user;
+                checkbox.checked = currentAssignees.includes(user);
+                
+                const label = document.createElement('label');
+                label.htmlFor = `user_${user}`;
+                label.appendChild(checkbox);
+                label.appendChild(document.createTextNode(user));
+                
+                checkboxContainer.appendChild(label);
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('editModal').style.display = 'none';
+        }
+
+        function saveUpdate() {
+            const id = currentEditId;
+            const status = document.getElementById('editStatus').value;
+            
+            let assigned;
+            const enableMultiUser = document.getElementById('enableMultiUser').checked;
+            
+            if (enableMultiUser) {
+                // Collect selected assignees from checkboxes
+                const checkboxes = document.querySelectorAll('#assigneeCheckboxes input[type="checkbox"]:checked');
+                assigned = Array.from(checkboxes).map(cb => cb.value).join(', ');
+            } else {
+                // Single user from textbox
+                assigned = document.getElementById('editAssignedSingle').value;
+            }
+            
+            const priority = document.getElementById('editPriority').value;
+            const type = document.getElementById('editType').value;
+            const notes = document.getElementById('editNotes').value;
+
+            // Validation: Notes required for Closed/Cancelled
+            if ((status === 'CLOSED' || status === 'CANCELLED') && notes.trim() === '') {
+                alert('Closing Notes are required when marking as Closed or Cancelled.');
+                return;
+            }
+
+            const index = fullData.findIndex(i => i.id === id);
+            if (index !== -1) {
+                fullData[index].status = status;
+                fullData[index].assignedTo = assigned || 'Unassigned';
+                fullData[index].priority = priority;
+                fullData[index].type = type;
+                fullData[index].closingNotes = notes;
+            }
+
+            const writeCommand = async () => {
+                if (!folderHandle) {
+                    alert('Please click "Connect Folder" again.');
+                    return;
+                }
+                try {
+                    const cmdFileName = LOCAL_USERNAME ? `command_${LOCAL_USERNAME}.txt` : 'command.txt';
+                const fileHandle = await folderHandle.getFileHandle(cmdFileName, { create: true });
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(`UPDATE:${id}|${status}|${assigned}|${priority}|${type}|${notes.replace(/\|/g, '\\|')}`);
+                    await writable.close();
+                } catch (err) {
+                    console.error('Failed to send update:', err);
+                }
+            };
+
+            writeCommand();
+            renderAll();
+            closeModal();
+        }
+
+        // --- Response Factory Logic ---
+        let currentDraftId = null;
+
+        function loadDraftOptions() {
+            const ds = document.getElementById('draftSelect');
+            if (!ds) return;
+            ds.innerHTML = '<option value="">-- Choose a Draft --</option>';
+            if (typeof DRAFT_DATA !== 'undefined') {
+                DRAFT_DATA.forEach(d => {
+                    ds.innerHTML += `<option value="${d.subject}">${d.subject}</option>`;
+                });
+            }
+        }
+
+        function openResponse(id) {
+            currentDraftId = id;
+            document.getElementById('responseModal').style.display = 'flex';
+        }
+
+        function closeResponse() {
+            document.getElementById('responseModal').style.display = 'none';
+            document.getElementById('draftSelect').value = "";
+            onDraftChange();
+        }
+
+        function onDraftChange() {
+            const sub = document.getElementById('draftSelect').value;
+            const fields = document.getElementById('formFields');
+            const dynForm = document.getElementById('dynamicForm');
+            const btn = document.getElementById('btnProceed');
+            fields.innerHTML = "";
+            
+            if (!sub) {
+                dynForm.style.display = "none";
+                btn.style.display = "none";
+                return;
+            }
+
+            const draft = DRAFT_DATA.find(d => d.subject === sub);
+            if (draft && draft.vars.length > 0) {
+                dynForm.style.display = "block";
+                draft.vars.forEach(v => {
+                    const row = document.createElement('div');
+                    row.className = 'modal-field';
+                    row.innerHTML = `<label>${v}</label><input type="text" class="var-input" data-var="${v}" placeholder="Enter value for ${v}...">`;
+                    fields.appendChild(row);
+                });
+            } else {
+                dynForm.style.display = "none";
+            }
+            btn.style.display = "block";
+        }
+
+        async function executeReply() {
+            if (!folderHandle) {
+                alert('Please connect folder first.');
+                return;
+            }
+            const sub = document.getElementById('draftSelect').value;
+            const inputs = document.getElementsByClassName('var-input');
+            let varPairs = "";
+            for (let i = 0; i < inputs.length; i++) {
+                if (varPairs !== "") varPairs += ";";
+                varPairs += inputs[i].getAttribute('data-var') + "=" + inputs[i].value;
+            }
+
+            try {
+                const cmdFileName = LOCAL_USERNAME ? `command_${LOCAL_USERNAME}.txt` : 'command.txt';
+                const fileHandle = await folderHandle.getFileHandle(cmdFileName, { create: true });
+                const writable = await fileHandle.createWritable();
+                await writable.write(`REPLY:${currentDraftId}|${sub}|${varPairs}`);
+                await writable.close();
+                closeResponse();
+                alert('Reply-All command sent to Outlook!');
+            } catch (err) {
+                console.error('Failed to send reply command:', err);
+            }
+        }
+
+
+        // Theme Toggle Functions
+        function toggleTheme() {
+            const html = document.documentElement;
+            const themeToggle = document.getElementById('themeToggle');
+            
+            if (html.getAttribute('data-theme') === 'light') {
+                html.removeAttribute('data-theme');
+                themeToggle.innerHTML = '🌙 Dark';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                html.setAttribute('data-theme', 'light');
+                themeToggle.innerHTML = '☀️ Light';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        function loadTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            const themeToggle = document.getElementById('themeToggle');
+            
+            if (savedTheme === 'light') {
+                document.documentElement.setAttribute('data-theme', 'light');
+                themeToggle.innerHTML = '☀️ Light';
+            } else {
+                themeToggle.innerHTML = '🌙 Dark';
+            }
+        }
+
+
+        loadData();
+        loadTheme();
+    </script>
+</body>
+</html>
